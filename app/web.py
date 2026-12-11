@@ -59,7 +59,7 @@ def _login_error_response(
 @router.get("/")
 def index(request: Request) -> RedirectResponse:
     """Redirect root requests to the engine dashboard when signed in, else login."""
-    target = "/engine" if _get_session_user(request) else "/login"
+    target = "engine" if _get_session_user(request) else "login"
     return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -67,7 +67,7 @@ def index(request: Request) -> RedirectResponse:
 def login_page(request: Request) -> Response:
     """Render the IRA login page or redirect to /engine if already authenticated."""
     if _get_session_user(request):
-        return RedirectResponse(url="/engine", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url="engine", status_code=status.HTTP_303_SEE_OTHER)
     return templates.TemplateResponse(
         request=request,
         name="login.html",
@@ -109,8 +109,8 @@ def ui_login(
 
     request.session["user"] = {"id": user.id, "username": user.username}
     if _is_htmx(request):
-        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "/engine"})
-    return RedirectResponse(url="/engine", status_code=status.HTTP_303_SEE_OTHER)
+        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "engine"})
+    return RedirectResponse(url="../engine", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/ui/logout")
@@ -118,8 +118,8 @@ def ui_logout(request: Request) -> Response:
     """Clear the active web session and redirect back to the login page."""
     request.session.clear()
     if _is_htmx(request):
-        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "/login"})
-    return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "login"})
+    return RedirectResponse(url="../login" if request.url.path.startswith("/ui/") else "login", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/engine", response_class=HTMLResponse)
@@ -127,7 +127,7 @@ def engine_page(request: Request) -> Response:
     """Render the SageMaker Engine control page for authenticated users."""
     user = _get_session_user(request)
     if user is None:
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url="login", status_code=status.HTTP_303_SEE_OTHER)
 
     return templates.TemplateResponse(
         request=request,
@@ -152,9 +152,9 @@ async def toggle_engine(
     if user is None:
         if _is_htmx(request):
             return Response(
-                status_code=status.HTTP_200_OK, headers={"HX-Redirect": "/login"}
+                status_code=status.HTTP_200_OK, headers={"HX-Redirect": "login"}
             )
-        return RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse(url="../../login", status_code=status.HTTP_303_SEE_OTHER)
 
     normalized = target_state.strip().lower()
     if normalized not in {"on", "off"}:

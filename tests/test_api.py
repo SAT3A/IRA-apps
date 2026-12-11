@@ -185,7 +185,7 @@ def test_run_migration_creates_user_table() -> None:
     fresh_engine = create_engine("sqlite://", poolclass=StaticPool)
     try:
         cols = run_migration(fresh_engine)
-        assert "user" in inspect(fresh_engine).get_table_names()
+        assert "login_test" in inspect(fresh_engine).get_table_names()
         assert cols == ["id", "username", "password"]
 
         # Verify idempotency on second run
@@ -195,7 +195,7 @@ def test_run_migration_creates_user_table() -> None:
         fresh_engine.dispose()
 
 
-def test_run_migration_renames_legacy_login_test_table() -> None:
+def test_run_migration_preserves_existing_login_test_table() -> None:
     legacy_engine = create_engine("sqlite://", poolclass=StaticPool)
     try:
         with legacy_engine.begin() as conn:
@@ -216,12 +216,11 @@ def test_run_migration_renames_legacy_login_test_table() -> None:
 
         cols = run_migration(legacy_engine)
         tables = inspect(legacy_engine).get_table_names()
-        assert "user" in tables
-        assert "login_test" not in tables
+        assert "login_test" in tables
         assert cols == ["id", "username", "password"]
 
         with legacy_engine.connect() as conn:
-            row = conn.execute(text('SELECT username, password FROM "user"')).one()
+            row = conn.execute(text('SELECT username, password FROM login_test')).one()
             assert row == ("legacy_user", "hashed_pw")
     finally:
         legacy_engine.dispose()

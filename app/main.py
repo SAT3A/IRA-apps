@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
@@ -27,6 +28,8 @@ app = FastAPI(
     title="Login Test API",
     description="Backend service untuk login & registrasi (manual & auto-generated password)",
     version="1.0.0",
+    docs_url=None,
+    servers=[{"url": "."}],
 )
 
 app.add_middleware(
@@ -40,6 +43,11 @@ app.add_middleware(
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 app.include_router(web_router)
+
+
+@app.get("/docs", include_in_schema=False)
+def swagger_docs():
+    return get_swagger_ui_html(openapi_url="openapi.json", title=f"{app.title} - Swagger UI")
 
 
 @app.exception_handler(OperationalError)

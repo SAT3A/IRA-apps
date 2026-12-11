@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <base href="{{ "../" if request.url.path.endswith("ui/login") else "./" }}">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}IRA · Image Recognition Ajinomoto{% endblock %}</title>
-  <link rel="icon" href="/static/img/favicon.png">
-  <link rel="stylesheet" href="/static/css/ira.css">
-  <script src="/static/js/htmx.min.js" defer></script>
+  <link rel="icon" href="static/img/favicon.png">
+  <link rel="stylesheet" href="static/css/ira.css">
+  <script src="static/js/htmx.min.js" defer></script>
 </head>
 <body>
   {% block body %}{% endblock %}

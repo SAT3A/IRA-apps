@@ -46,7 +46,7 @@
         class="power-switch {{ 'is-on' if engine.is_running else 'is-off' }}"
         data-engine-toggle
         data-target-state="{{ 'off' if engine.is_running else 'on' }}"
-        hx-post="/ui/engine/toggle"
+        hx-post="ui/engine/toggle"
         hx-vals='{"target_state": "{{ "off" if engine.is_running else "on" }}"}'
         hx-target="#engine-control-region"
         hx-swap="innerHTML"

@@ -3,7 +3,7 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('/static/fonts/inter-var.woff2') format('woff2');
+  src: url('../fonts/inter-var.woff2') format('woff2');
 }
 
 @font-face {
@@ -11,7 +11,7 @@
   font-style: normal;
   font-weight: 100 900;
   font-display: swap;
-  src: url('/static/fonts/manrope-var.woff2') format('woff2');
+  src: url('../fonts/manrope-var.woff2') format('woff2');
 }
 
 *, ::before, ::after {
@@ -295,7 +295,7 @@ label > .password-field {
   content: '';
   position: absolute;
   inset: 0;
-  background: #14233c url('/static/img/login-bg.webp') center/cover;
+  background: #14233c url('../img/login-bg.webp') center/cover;
   opacity: .32;
   z-index: -1;
 }
