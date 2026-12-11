@@ -12,3 +12,5 @@ __pycache__/
 mockup_fe.html
 mockup_fe.figcraft
 AGENTS.md - Ajinomoto IRA Trigger Retraining.md
+.run.pid
+run.log
