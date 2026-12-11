@@ -1,0 +1,11 @@
+.venv/
+.env
+.env.*
+!.env.example
+.claude/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.pem
+*.key
