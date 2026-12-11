@@ -2,6 +2,40 @@
 
 Backend service berbasis **FastAPI** untuk login dan registrasi yang terhubung ke database **PostgreSQL** di AWS EC2 dengan tabel `login_test` (`id`, `username`, `password`). Semua password disimpan dalam bentuk hash **bcrypt** (cost 12).
 
+## Start SageMaker Notebook Instance
+
+Halaman `/engine` membaca status notebook melalui `DescribeNotebookInstance`.
+Tombol **Start notebook** memanggil `StartNotebookInstance` hanya ketika status
+`Stopped`. Start adalah operasi **write**, dapat menimbulkan biaya, dan
+permintaan yang diulang dapat ditolak jika status sudah berubah. Status diperbarui
+setiap 15 detik; permintaan diterima tidak berarti notebook sudah `InService`.
+
+Konfigurasi environment pada EC2:
+
+- `IRA_NOTEBOOK`: nama notebook lab yang tepat, tanpa ARN.
+- `AWS_DEFAULT_REGION`: region notebook, misalnya `ap-southeast-3`.
+- `SESSION_SECRET`: secret acak yang stabil untuk menandatangani session.
+- `SESSION_HTTPS_ONLY=true` saat web diakses melalui HTTPS.
+
+Install dependency dari `requirements.txt` pada environment aplikasi. Gunakan
+instance profile EC2 dengan izin `sagemaker:DescribeNotebookInstance` dan
+`sagemaker:StartNotebookInstance` pada ARN notebook yang dituju. Boto3 memakai
+credential chain AWS: pastikan environment atau shared credentials di EC2 tidak
+menimpa instance role dengan identitas lain. Jangan menaruh AWS access key di
+kode atau file konfigurasi.
+
+**Batas tahap ini:** tidak ada stop, request S3, runner, atau retraining dalam
+aplikasi. Lifecycle notebook yang sudah ada tetap berjalan setiap start dan
+dapat menjalankan runner jika sudah dipasang. Jika runner belum ada, notebook
+tidak berhenti sendiri; siapkan stop manual melalui identitas yang berwenang.
+Pemeriksaan status sebelum start bukan lock atomik; konflik ditangani oleh AWS.
+Jika respons start gagal atau timeout, periksa status sebelum mencoba lagi.
+
+**Keamanan:** saat ini semua user yang login dapat menekan Start dan endpoint
+registrasi masih terbuka; role engineer belum tersedia. Batasi akses untuk lab,
+dan jangan gunakan untuk production sebelum autentikasi, otorisasi, HTTPS, dan
+akses registrasi diperkuat. Status dan aktivitas belum menjadi audit log.
+
 ## Struktur Project
 
 ```text
@@ -59,8 +93,8 @@ Di **Windows PowerShell**:
 
 ## Swagger UI & Daftar Endpoint
 
-Setelah server berjalan, cukup buka `http://127.0.0.1:8000` di browser dan akan otomatis diarahkan (redirect) ke Swagger UI:
-- **Swagger UI:** `http://127.0.0.1:8000/docs` (otomatis dari `http://127.0.0.1:8000`)
+Setelah server berjalan, buka `http://127.0.0.1:8000` untuk login dan halaman notebook.
+- **Swagger UI:** `http://127.0.0.1:8000/docs`
 
 Endpoint yang tersedia:
 1. `POST /login`

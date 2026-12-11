@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}SageMaker Engine · IRA{% endblock %}
+{% block title %}SageMaker Notebook · IRA{% endblock %}
 
 {% block body %}
 <div class="shell">
@@ -34,7 +34,7 @@
             <path d="M12 2v10"></path>
             <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
           </svg>
-          <span>SageMaker Engine</span>
+          <span>SageMaker Notebook</span>
         </a>
       </div>
 
@@ -87,11 +87,10 @@
         <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m9 18 6-6-6-6"></path>
         </svg>
-        <span>SageMaker Engine</span>
+        <span>SageMaker Notebook</span>
       </div>
 
       <div class="header-actions">
-        <span class="demo-label"><i></i> Mock mode</span>
         <div class="profile">
           <span class="avatar">{{ initials }}</span>
           <span class="profile-name">
@@ -112,48 +111,17 @@
     <main id="main" class="main">
       <div class="page-head">
         <div>
-          <h1>SageMaker Engine</h1>
-          <p>Manage the SageMaker inference endpoint power state for IRA.</p>
+          <h1>SageMaker Notebook</h1>
+          <p>Start dan pantau notebook retraining.</p>
         </div>
       </div>
 
-      <section id="engine-control-region">
+      <section id="engine-control-region" hx-get="ui/engine/status"
+               hx-trigger="every 15s" hx-swap="innerHTML"
+               hx-sync="#engine-control-region:drop">
         {% include "partials/engine_control.html" %}
       </section>
     </main>
-  </div>
-</div>
-
-<!-- Animated Loading Popup Modal -->
-<div
-  id="engine-loading-modal"
-  class="engine-modal-backdrop"
-  data-action="on"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="engine-modal-title"
-  aria-describedby="engine-modal-desc"
-  aria-hidden="true"
->
-  <div class="engine-modal-card">
-    <div class="engine-orbit" aria-hidden="true">
-      <div class="engine-orbit-ring"></div>
-      <div class="engine-orbit-core">
-        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2v10"></path>
-          <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
-        </svg>
-      </div>
-    </div>
-
-    <h2 id="engine-modal-title">Turning On Engine...</h2>
-    <p id="engine-modal-desc">Initializing SageMaker inference endpoint. Please wait a moment.</p>
-
-    <div class="engine-progress-track" aria-hidden="true">
-      <div class="engine-progress-bar"></div>
-    </div>
-
-    <span class="engine-modal-endpoint">{{ engine.endpoint_name }}</span>
   </div>
 </div>
 
@@ -181,58 +149,6 @@
       });
     }
 
-    const modal = document.getElementById("engine-loading-modal");
-    const modalTitle = document.getElementById("engine-modal-title");
-    const modalDesc = document.getElementById("engine-modal-desc");
-
-    function showEngineModal(targetState) {
-      if (!modal || !modalTitle || !modalDesc) return;
-      const turningOn = targetState === "on";
-      modal.dataset.action = turningOn ? "on" : "off";
-      modalTitle.textContent = turningOn ? "Turning On Engine..." : "Turning Off Engine...";
-      modalDesc.textContent = turningOn
-        ? "Starting SageMaker inference endpoint and warming up model runtime."
-        : "Draining active requests and shutting down SageMaker inference endpoint.";
-      modal.classList.add("is-visible");
-      modal.setAttribute("aria-hidden", "false");
-    }
-
-    function hideEngineModal() {
-      if (!modal) return;
-      modal.classList.remove("is-visible");
-      modal.setAttribute("aria-hidden", "true");
-    }
-
-    document.body.addEventListener("htmx:beforeRequest", function (event) {
-      const elt = event.detail && event.detail.elt;
-      if (elt && elt.hasAttribute("data-engine-toggle")) {
-        showEngineModal(elt.getAttribute("data-target-state") || "on");
-      }
-    });
-
-    document.body.addEventListener("htmx:afterRequest", function (event) {
-      const elt = event.detail && event.detail.elt;
-      if (elt && elt.hasAttribute("data-engine-toggle")) {
-        hideEngineModal();
-      }
-    });
-
-    document.body.addEventListener("htmx:responseError", function () {
-      hideEngineModal();
-    });
-
-    document.body.addEventListener("htmx:afterSwap", function () {
-      const toast = document.querySelector("[data-auto-toast]");
-      if (toast) {
-        setTimeout(function () {
-          toast.style.transition = "opacity .3s ease";
-          toast.style.opacity = "0";
-          setTimeout(function () {
-            toast.remove();
-          }, 320);
-        }, 3500);
-      }
-    });
   })();
 </script>
 {% endblock %}

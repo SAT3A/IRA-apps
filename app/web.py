@@ -1,4 +1,5 @@
 from pathlib import Path
+import secrets
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -8,7 +9,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.engine_service import engine_service
+from app.engine_service import NotebookServiceError, engine_service
 from app.models import User
 from app.security import verify_password
 
@@ -107,6 +108,7 @@ def ui_login(
             cleaned_username,
         )
 
+    request.session.clear()
     request.session["user"] = {"id": user.id, "username": user.username}
     if _is_htmx(request):
         return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "engine"})
@@ -124,62 +126,86 @@ def ui_logout(request: Request) -> Response:
 
 @router.get("/engine", response_class=HTMLResponse)
 def engine_page(request: Request) -> Response:
-    """Render the SageMaker Engine control page for authenticated users."""
+    """Render the SageMaker notebook control page for authenticated users."""
     user = _get_session_user(request)
     if user is None:
         return RedirectResponse(url="login", status_code=status.HTTP_303_SEE_OTHER)
 
+    context = _engine_context(request)
+    context.update({"user": user, "initials": _user_initials(user["username"])})
     return templates.TemplateResponse(
         request=request,
         name="engine.html",
-        context={
-            "user": user,
-            "initials": _user_initials(user["username"]),
-            "engine": engine_service.get_state(),
-            "toast_message": None,
-            "toast_variant": "success",
-        },
+        context=context,
     )
 
 
-@router.post("/ui/engine/toggle", response_class=HTMLResponse)
-async def toggle_engine(
-    request: Request,
-    target_state: str = Form(...),
-) -> Response:
-    """Toggle the simulated SageMaker engine ON or OFF and return the updated partial."""
-    user = _get_session_user(request)
-    if user is None:
-        if _is_htmx(request):
-            return Response(
-                status_code=status.HTTP_200_OK, headers={"HX-Redirect": "login"}
-            )
-        return RedirectResponse(url="../../login", status_code=status.HTTP_303_SEE_OTHER)
+def _engine_context(request: Request) -> dict:
+    token = request.session.get("csrf_token")
+    if not isinstance(token, str) or not token:
+        token = secrets.token_urlsafe(32)
+        request.session["csrf_token"] = token
+    try:
+        state = engine_service.get_state()
+        error = None
+    except NotebookServiceError as exc:
+        state = None
+        error = str(exc)
+    return {"engine": state, "error": error, "message": None, "csrf_token": token}
 
-    normalized = target_state.strip().lower()
-    if normalized not in {"on", "off"}:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="target_state must be 'on' or 'off'",
+
+def _login_redirect(request: Request) -> Response:
+    if _is_htmx(request):
+        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": "login"})
+    return RedirectResponse(url="../../login", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/ui/engine/status", response_class=HTMLResponse)
+def engine_status(request: Request) -> Response:
+    """Refresh status from AWS without changing the notebook."""
+    if _get_session_user(request) is None:
+        return _login_redirect(request)
+    return templates.TemplateResponse(
+        request=request,
+        name="partials/engine_control.html",
+        context=_engine_context(request),
+    )
+
+
+@router.post("/ui/engine/start", response_class=HTMLResponse)
+def start_engine(request: Request, csrf_token: str = Form("")) -> Response:
+    """Request notebook startup for a logged-in user with a valid CSRF token."""
+    if _get_session_user(request) is None:
+        return _login_redirect(request)
+
+    expected_token = request.session.get("csrf_token")
+    if (
+        not isinstance(expected_token, str)
+        or not expected_token
+        or not secrets.compare_digest(expected_token.encode(), csrf_token.encode())
+    ):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid CSRF token")
+
+    try:
+        state, started = engine_service.start()
+        error = None
+        message = (
+            "Permintaan start diterima. Menunggu status terbaru dari AWS."
+            if started
+            else "Notebook tidak dalam status Stopped; tidak ada permintaan start baru."
         )
-
-    state = await engine_service.set_power(
-        enabled=(normalized == "on"),
-        actor=user["username"],
-    )
-    toast_message = (
-        "SageMaker engine is now ON."
-        if state["is_running"]
-        else "SageMaker engine has been turned OFF."
-    )
-    toast_variant = "success" if state["is_running"] else "neutral"
+    except NotebookServiceError as exc:
+        state = None
+        error = str(exc)
+        message = None
 
     return templates.TemplateResponse(
         request=request,
         name="partials/engine_control.html",
         context={
             "engine": state,
-            "toast_message": toast_message,
-            "toast_variant": toast_variant,
+            "error": error,
+            "message": message,
+            "csrf_token": expected_token,
         },
     )

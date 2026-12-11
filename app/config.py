@@ -48,22 +48,9 @@ def get_session_https_only() -> bool:
     return os.getenv("SESSION_HTTPS_ONLY", "false").strip().lower() == "true"
 
 
-def get_engine_transition_seconds() -> float:
-    """Return the simulated SageMaker engine transition delay in seconds."""
-    raw = os.getenv("ENGINE_TRANSITION_SECONDS", "2.2").strip()
-    try:
-        value = float(raw)
-    except ValueError:
-        return 2.2
-    return max(0.0, value)
-
-
-def get_sagemaker_metadata() -> dict[str, str]:
-    """Return display metadata for the configured SageMaker inference endpoint."""
-    return {
-        "endpoint_name": os.getenv("SAGEMAKER_ENDPOINT_NAME", "ira-sagemaker-inference-prod").strip()
-        or "ira-sagemaker-inference-prod",
-        "instance_type": os.getenv("SAGEMAKER_INSTANCE_TYPE", "ml.g4dn.xlarge").strip()
-        or "ml.g4dn.xlarge",
-        "region": os.getenv("AWS_REGION", "ap-southeast-1").strip() or "ap-southeast-1",
-    }
+def get_notebook_config() -> tuple[str, str]:
+    """Return the explicitly configured notebook name and AWS region."""
+    return (
+        os.getenv("IRA_NOTEBOOK", "").strip(),
+        os.getenv("AWS_DEFAULT_REGION", "").strip(),
+    )

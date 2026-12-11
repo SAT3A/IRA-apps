@@ -8,130 +8,70 @@
         </svg>
       </div>
       <div>
-        <h2>SageMaker Inference Engine</h2>
-        <span class="muted">Endpoint power controller (Simulation / Mock)</span>
+        <h2>SageMaker Notebook Instance</h2>
+        <span class="muted">Status diperbarui dari AWS setiap 15 detik.</span>
       </div>
     </div>
-
-    {% if engine.is_running %}
-      <span class="status green"><i></i>Engine Running</span>
+    {% if engine %}
+      <span class="status {{ 'green' if engine.status == 'InService' else '' }}">
+        <i></i>{{ "Start requested" if engine.status == "StartRequested" else engine.status }}
+      </span>
     {% else %}
-      <span class="status"><i></i>Engine Stopped</span>
+      <span class="status"><i></i>Status tidak tersedia</span>
     {% endif %}
   </header>
 
-  <div class="engine-hero">
-    <div class="engine-state-copy">
-      {% if engine.is_running %}
-        <h3>Engine is currently ON</h3>
-        <p>The SageMaker inference endpoint is active and ready to process retail shelf recognition requests.</p>
-      {% else %}
-        <h3>Engine is currently OFF</h3>
-        <p>The SageMaker inference endpoint is stopped to conserve GPU compute resources. Toggle the switch to turn it on.</p>
-      {% endif %}
-    </div>
+  {% if error %}
+    <p role="alert">{{ error }}</p>
+  {% endif %}
+  {% if message %}
+    <p role="status">{{ message }}</p>
+  {% endif %}
 
-    <div class="engine-switch-wrap">
-      <div class="engine-switch-meta">
-        <strong>{{ "Power ON" if engine.is_running else "Power OFF" }}</strong>
-        <span>{{ "Click switch to turn OFF" if engine.is_running else "Click switch to turn ON" }}</span>
-      </div>
-
-      <button
-        id="engine-switch-btn"
-        type="button"
-        role="switch"
-        aria-checked="{{ 'true' if engine.is_running else 'false' }}"
-        aria-label="{{ 'Turn off SageMaker engine' if engine.is_running else 'Turn on SageMaker engine' }}"
-        class="power-switch {{ 'is-on' if engine.is_running else 'is-off' }}"
-        data-engine-toggle
-        data-target-state="{{ 'off' if engine.is_running else 'on' }}"
-        hx-post="ui/engine/toggle"
-        hx-vals='{"target_state": "{{ "off" if engine.is_running else "on" }}"}'
-        hx-target="#engine-control-region"
-        hx-swap="innerHTML"
-        hx-disabled-elt="this"
-      >
-        <span class="power-switch-track">
-          <span class="power-switch-thumb" aria-hidden="true">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 2v10"></path>
-              <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
-            </svg>
-          </span>
-          <span class="power-switch-text">{{ "ON" if engine.is_running else "OFF" }}</span>
-        </span>
-      </button>
-    </div>
-  </div>
-
-  <div class="engine-meta-grid">
-    <div class="engine-meta-item">
-      <small>Endpoint Name</small>
-      <strong>{{ engine.endpoint_name }}</strong>
-    </div>
-    <div class="engine-meta-item">
-      <small>Instance Type</small>
-      <strong>{{ engine.instance_type }}</strong>
-    </div>
-    <div class="engine-meta-item">
-      <small>AWS Region</small>
-      <strong>{{ engine.region }}</strong>
-    </div>
-    <div class="engine-meta-item">
-      <small>Last Updated</small>
-      <strong>
-        {% if engine.last_changed_at %}
-          {{ engine.last_changed_at }}{% if engine.last_changed_by %} · {{ engine.last_changed_by }}{% endif %}
+  {% if engine %}
+    <div class="engine-hero">
+      <div class="engine-state-copy">
+        {% if engine.status == "Stopped" %}
+          <h3>Notebook berhenti</h3>
+          <p>Start akan menyalakan notebook dan dapat menimbulkan biaya.</p>
+        {% elif engine.status == "StartRequested" %}
+          <h3>Permintaan start diterima</h3>
+          <p>Tunggu status AWS. Notebook belum tentu siap digunakan.</p>
+        {% elif engine.status == "Pending" %}
+          <h3>Notebook sedang dinyalakan</h3>
+          <p>Tunggu hingga status menjadi InService.</p>
+        {% elif engine.status == "InService" %}
+          <h3>Notebook menyala</h3>
+          <p>InService menunjukkan notebook tersedia, bukan bahwa retraining selesai.</p>
         {% else %}
-          No changes yet
+          <h3>Status notebook: {{ engine.status }}</h3>
+          <p>Start hanya tersedia ketika status Stopped.</p>
         {% endif %}
-      </strong>
+      </div>
+      <form method="post" action="ui/engine/start"
+            hx-post="ui/engine/start" hx-target="#engine-control-region"
+            hx-swap="innerHTML" hx-sync="#engine-control-region:drop"
+            hx-disabled-elt="find button">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn" type="submit" {% if engine.status != "Stopped" %}disabled{% endif %}>
+          Start notebook
+        </button>
+      </form>
     </div>
-  </div>
-</article>
 
-<article class="panel">
-  <header class="panel-head">
-    <div>
-      <h2>Recent Engine Activity</h2>
-      <span class="muted">Latest power transitions during this server session</span>
-    </div>
-    <span class="status">{{ engine.history | length }} events</span>
-  </header>
-
-  {% if engine.history %}
-    <ul class="timeline">
-      {% for item in engine.history %}
-        <li>
-          <span class="step-marker {{ 'done' if item.state == 'on' else 'off' }}" aria-hidden="true">
-            {{ "ON" if item.state == "on" else "OFF" }}
-          </span>
-          <div>
-            <strong>{{ item.action }}</strong>
-            <p>Triggered by {{ item.actor }} · {{ item.mode }} mode</p>
-          </div>
-          <span class="muted nowrap">{{ item.timestamp }}</span>
-        </li>
-      {% endfor %}
-    </ul>
-  {% else %}
-    <div class="timeline-empty">
-      No power transitions recorded in this session yet.
+    <div class="engine-meta-grid">
+      <div class="engine-meta-item">
+        <small>Notebook Name</small>
+        <strong>{{ engine.notebook_name }}</strong>
+      </div>
+      <div class="engine-meta-item">
+        <small>Instance Type</small>
+        <strong>{{ engine.instance_type }}</strong>
+      </div>
+      <div class="engine-meta-item">
+        <small>AWS Region</small>
+        <strong>{{ engine.region }}</strong>
+      </div>
     </div>
   {% endif %}
 </article>
-
-{% if toast_message %}
-  <div class="toast {{ toast_variant or 'success' }}" role="status" data-auto-toast>
-    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      {% if toast_variant == 'neutral' %}
-        <path d="M12 2v10"></path>
-        <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
-      {% else %}
-        <path d="M20 6 9 17l-5-5"></path>
-      {% endif %}
-    </svg>
-    <span>{{ toast_message }}</span>
-  </div>
-{% endif %}

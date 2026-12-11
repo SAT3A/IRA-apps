@@ -1,5 +1,6 @@
 import string
 from collections.abc import Generator
+from urllib.parse import urljoin
 
 import pytest
 from fastapi.testclient import TestClient
@@ -160,7 +161,7 @@ def test_login_invalid_credentials(client: TestClient) -> None:
 def test_root_redirects_to_login(client: TestClient) -> None:
     res = client.get("/", follow_redirects=False)
     assert res.status_code == 303
-    assert res.headers["location"] == "/login"
+    assert urljoin(str(res.request.url), res.headers["location"]) == "http://testserver/login"
 
     followed = client.get("/", follow_redirects=True)
     assert followed.status_code == 200

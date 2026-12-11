@@ -1,70 +1,94 @@
-import asyncio
-from datetime import datetime, timezone
+"""Kontrol satu SageMaker Notebook Instance melalui IAM role EC2."""
 
-from app.config import get_engine_transition_seconds, get_sagemaker_metadata
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
-_MAX_HISTORY_ITEMS = 10
+from app.config import get_notebook_config
+
+
+class NotebookServiceError(Exception):
+    """Pesan aman untuk ditampilkan tanpa membocorkan detail AWS."""
 
 
 class SageMakerEngineService:
-    """In-memory mock controller for the SageMaker inference engine power state."""
+    def _configuration(self) -> tuple[str, str]:
+        notebook, region = get_notebook_config()
+        if not notebook or not region:
+            raise NotebookServiceError(
+                "Konfigurasi IRA_NOTEBOOK dan AWS_DEFAULT_REGION wajib diisi."
+            )
+        return notebook, region
 
-    def __init__(self) -> None:
-        self._lock = asyncio.Lock()
-        self.is_running: bool = False
-        self.last_changed_at: str | None = None
-        self.last_changed_by: str | None = None
-        self.history: list[dict[str, str]] = []
+    def _client(self, region: str):
+        # Jangan otomatis mengulang permintaan start jika hasilnya tidak diketahui.
+        return boto3.client(
+            "sagemaker",
+            region_name=region,
+            config=Config(
+                connect_timeout=5,
+                read_timeout=10,
+                retries={"total_max_attempts": 1},
+            ),
+        )
 
-    def get_state(self) -> dict:
-        """Return a snapshot of the current engine power state and metadata."""
-        metadata = get_sagemaker_metadata()
+    @staticmethod
+    def _error(exc: Exception, action: str) -> NotebookServiceError:
+        if isinstance(exc, ClientError):
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code in {"AccessDenied", "AccessDeniedException", "UnauthorizedOperation"}:
+                return NotebookServiceError("Akses SageMaker ditolak. Periksa IAM role EC2.")
+            if action == "start" and code in {"ResourceInUse", "ResourceInUseException"}:
+                return NotebookServiceError(
+                    "Notebook sedang berubah status. Perbarui status sebelum mencoba lagi."
+                )
+            if action == "start":
+                return NotebookServiceError(
+                    "Permintaan start gagal atau hasilnya belum diketahui. "
+                    "Perbarui status sebelum mencoba lagi."
+                )
+            return NotebookServiceError(
+                "Permintaan SageMaker ditolak. Periksa nama notebook, region, dan statusnya."
+            )
+        if action == "start":
+            return NotebookServiceError(
+                "Hasil permintaan start tidak diketahui. Perbarui status sebelum mencoba lagi."
+            )
+        return NotebookServiceError(
+            "Tidak dapat membaca status SageMaker. Periksa kredensial role dan koneksi AWS."
+        )
+
+    def get_state(self) -> dict[str, str]:
+        """Describe adalah read-only; status tidak disimpan di memori aplikasi."""
+        notebook, region = self._configuration()
+        try:
+            response = self._client(region).describe_notebook_instance(
+                NotebookInstanceName=notebook
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise self._error(exc, "describe") from exc
         return {
-            "is_running": self.is_running,
-            "status_label": "Engine Running" if self.is_running else "Engine Stopped",
-            "last_changed_at": self.last_changed_at,
-            "last_changed_by": self.last_changed_by,
-            "history": list(self.history),
-            **metadata,
+            "notebook_name": notebook,
+            "region": region,
+            "status": response["NotebookInstanceStatus"],
+            "instance_type": response.get("InstanceType", "Unknown"),
         }
 
-    async def set_power(
-        self, enabled: bool, actor: str, delay_seconds: float | None = None
-    ) -> dict:
-        """Transition the engine ON or OFF after a simulated startup/shutdown delay."""
-        async with self._lock:
-            delay = (
-                get_engine_transition_seconds()
-                if delay_seconds is None
-                else max(0.0, delay_seconds)
+    def start(self) -> tuple[dict[str, str], bool]:
+        """Mulai hanya jika Stopped; AWS tetap menangani konflik bersamaan."""
+        state = self.get_state()
+        if state["status"] != "Stopped":
+            return state, False
+
+        try:
+            self._client(state["region"]).start_notebook_instance(
+                NotebookInstanceName=state["notebook_name"]
             )
-            if delay > 0:
-                await asyncio.sleep(delay)
+        except (BotoCoreError, ClientError) as exc:
+            raise self._error(exc, "start") from exc
 
-            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-            self.is_running = enabled
-            self.last_changed_at = timestamp
-            self.last_changed_by = actor
-
-            self.history.insert(
-                0,
-                {
-                    "action": "Turned ON" if enabled else "Turned OFF",
-                    "state": "on" if enabled else "off",
-                    "actor": actor,
-                    "timestamp": timestamp,
-                    "mode": "Mock",
-                },
-            )
-            del self.history[_MAX_HISTORY_ITEMS:]
-            return self.get_state()
-
-    def reset(self) -> None:
-        """Reset engine state and history back to initial defaults."""
-        self.is_running = False
-        self.last_changed_at = None
-        self.last_changed_by = None
-        self.history.clear()
+        # API start hanya menerima permintaan, bukan konfirmasi InService.
+        return {**state, "status": "StartRequested"}, True
 
 
 engine_service = SageMakerEngineService()

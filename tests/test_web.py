@@ -1,6 +1,9 @@
 from collections.abc import Generator
+import re
+from urllib.parse import urljoin
 
 import pytest
+from botocore.exceptions import ClientError, ReadTimeoutError
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -9,6 +12,30 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.engine_service import engine_service
 from app.main import app
+
+
+class FakeSageMaker:
+    def __init__(self) -> None:
+        self.status = "Stopped"
+        self.start_calls = 0
+
+    def describe_notebook_instance(self, *, NotebookInstanceName: str) -> dict:
+        assert NotebookInstanceName == "lab-notebook"
+        return {"NotebookInstanceStatus": self.status, "InstanceType": "ml.t3.medium"}
+
+    def start_notebook_instance(self, *, NotebookInstanceName: str) -> None:
+        assert NotebookInstanceName == "lab-notebook"
+        self.start_calls += 1
+        self.status = "Pending"
+
+
+@pytest.fixture()
+def fake_sagemaker(monkeypatch: pytest.MonkeyPatch) -> FakeSageMaker:
+    client = FakeSageMaker()
+    monkeypatch.setenv("IRA_NOTEBOOK", "lab-notebook")
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "ap-southeast-3")
+    monkeypatch.setattr(engine_service, "_client", lambda _region: client)
+    return client
 
 
 @pytest.fixture()
@@ -39,13 +66,10 @@ def db_session_factory() -> Generator[sessionmaker[Session], None, None]:
 
 @pytest.fixture()
 def web_client(
-    db_session_factory: sessionmaker[Session], monkeypatch: pytest.MonkeyPatch
+    db_session_factory: sessionmaker[Session], fake_sagemaker: FakeSageMaker
 ) -> Generator[TestClient, None, None]:
-    engine_service.reset()
-    monkeypatch.setenv("ENGINE_TRANSITION_SECONDS", "0")
     with TestClient(app) as client:
         yield client
-    engine_service.reset()
 
 
 def _create_user(client: TestClient, username: str = "satria", password: str = "SecretPass123") -> None:
@@ -56,11 +80,11 @@ def _create_user(client: TestClient, username: str = "satria", password: str = "
 def test_unauthenticated_root_and_engine_redirect_to_login(web_client: TestClient) -> None:
     root_res = web_client.get("/", follow_redirects=False)
     assert root_res.status_code == 303
-    assert root_res.headers["location"] == "/login"
+    assert urljoin(str(root_res.request.url), root_res.headers["location"]) == "http://testserver/login"
 
     engine_res = web_client.get("/engine", follow_redirects=False)
     assert engine_res.status_code == 303
-    assert engine_res.headers["location"] == "/login"
+    assert urljoin(str(engine_res.request.url), engine_res.headers["location"]) == "http://testserver/login"
 
 
 def test_login_page_renders_ira_form_without_demo_buttons(web_client: TestClient) -> None:
@@ -96,7 +120,7 @@ def test_ui_login_rejects_invalid_credentials(web_client: TestClient) -> None:
 
     still_logged_out = web_client.get("/engine", follow_redirects=False)
     assert still_logged_out.status_code == 303
-    assert still_logged_out.headers["location"] == "/login"
+    assert urljoin(str(still_logged_out.request.url), still_logged_out.headers["location"]) == "http://testserver/login"
 
 
 def test_ui_login_success_and_authenticated_redirects(web_client: TestClient) -> None:
@@ -108,83 +132,132 @@ def test_ui_login_success_and_authenticated_redirects(web_client: TestClient) ->
         headers={"HX-Request": "true"},
     )
     assert login_res.status_code == 200
-    assert login_res.headers["HX-Redirect"] == "/engine"
+    assert urljoin("http://testserver/login", login_res.headers["HX-Redirect"]) == "http://testserver/engine"
 
     root_res = web_client.get("/", follow_redirects=False)
     assert root_res.status_code == 303
-    assert root_res.headers["location"] == "/engine"
+    assert urljoin(str(root_res.request.url), root_res.headers["location"]) == "http://testserver/engine"
 
     login_page_res = web_client.get("/login", follow_redirects=False)
     assert login_page_res.status_code == 303
-    assert login_page_res.headers["location"] == "/engine"
+    assert urljoin(str(login_page_res.request.url), login_page_res.headers["location"]) == "http://testserver/engine"
 
 
-def test_engine_page_and_toggle_on_off_and_logout(web_client: TestClient) -> None:
+def test_engine_page_start_refresh_and_logout(
+    web_client: TestClient, fake_sagemaker: FakeSageMaker
+) -> None:
     _create_user(web_client, "arif", "AdminPass123")
     login_res = web_client.post(
         "/ui/login",
         data={"username": "arif", "password": "AdminPass123"},
         headers={"HX-Request": "true"},
     )
-    assert login_res.headers["HX-Redirect"] == "/engine"
+    assert urljoin("http://testserver/login", login_res.headers["HX-Redirect"]) == "http://testserver/engine"
 
     engine_res = web_client.get("/engine")
     assert engine_res.status_code == 200
     assert "arif" in engine_res.text
-    assert "Engine Stopped" in engine_res.text
-    assert 'aria-checked="false"' in engine_res.text
-    assert 'id="engine-loading-modal"' in engine_res.text
+    assert "Stopped" in engine_res.text
+    assert "lab-notebook" in engine_res.text
+    assert "ap-southeast-3" in engine_res.text
+    assert "every 15s" in engine_res.text
+    token = re.search(r'name="csrf_token" value="([^"]+)"', engine_res.text)
+    assert token is not None
 
     turn_on = web_client.post(
-        "/ui/engine/toggle",
-        data={"target_state": "on"},
+        "/ui/engine/start",
+        data={"csrf_token": token.group(1)},
         headers={"HX-Request": "true"},
     )
     assert turn_on.status_code == 200
-    assert "Engine Running" in turn_on.text
-    assert 'aria-checked="true"' in turn_on.text
-    assert "Turned ON" in turn_on.text
-    assert "Triggered by arif" in turn_on.text
-    assert "SageMaker engine is now ON." in turn_on.text
+    assert "Permintaan start diterima" in turn_on.text
+    assert "Start requested" in turn_on.text
+    assert fake_sagemaker.start_calls == 1
 
-    turn_off = web_client.post(
-        "/ui/engine/toggle",
-        data={"target_state": "off"},
-        headers={"HX-Request": "true"},
-    )
-    assert turn_off.status_code == 200
-    assert "Engine Stopped" in turn_off.text
-    assert 'aria-checked="false"' in turn_off.text
-    assert "Turned OFF" in turn_off.text
-    assert "SageMaker engine has been turned OFF." in turn_off.text
+    refreshed = web_client.get("/ui/engine/status", headers={"HX-Request": "true"})
+    assert "Pending" in refreshed.text
+    assert "disabled" in refreshed.text
+    repeat = web_client.post("/ui/engine/start", data={"csrf_token": token.group(1)})
+    assert "tidak ada permintaan start baru" in repeat.text
+    assert fake_sagemaker.start_calls == 1
+    fake_sagemaker.status = "InService"
+    assert "InService" in web_client.get("/ui/engine/status").text
 
     logout_res = web_client.post("/ui/logout", headers={"HX-Request": "true"})
     assert logout_res.status_code == 200
-    assert logout_res.headers["HX-Redirect"] == "/login"
+    assert urljoin("http://testserver/engine", logout_res.headers["HX-Redirect"]) == "http://testserver/login"
 
     after_logout = web_client.get("/engine", follow_redirects=False)
     assert after_logout.status_code == 303
-    assert after_logout.headers["location"] == "/login"
+    assert urljoin(str(after_logout.request.url), after_logout.headers["location"]) == "http://testserver/login"
 
 
-def test_unauthenticated_toggle_does_not_mutate_state(web_client: TestClient) -> None:
+def test_unauthenticated_start_does_not_call_aws(
+    web_client: TestClient, fake_sagemaker: FakeSageMaker
+) -> None:
     htmx_res = web_client.post(
-        "/ui/engine/toggle",
-        data={"target_state": "on"},
+        "/ui/engine/start",
         headers={"HX-Request": "true"},
     )
     assert htmx_res.status_code == 200
-    assert htmx_res.headers["HX-Redirect"] == "/login"
-    assert engine_service.get_state()["is_running"] is False
+    assert urljoin("http://testserver/engine", htmx_res.headers["HX-Redirect"]) == "http://testserver/login"
+    assert fake_sagemaker.start_calls == 0
 
     regular_res = web_client.post(
-        "/ui/engine/toggle",
-        data={"target_state": "on"},
+        "/ui/engine/start",
         follow_redirects=False,
     )
     assert regular_res.status_code == 303
-    assert regular_res.headers["location"] == "/login"
-    assert engine_service.get_state()["is_running"] is False
+    assert urljoin(str(regular_res.request.url), regular_res.headers["location"]) == "http://testserver/login"
+    assert fake_sagemaker.start_calls == 0
+    status_res = web_client.get("/ui/engine/status", headers={"HX-Request": "true"})
+    assert urljoin("http://testserver/engine", status_res.headers["HX-Redirect"]) == "http://testserver/login"
+
+
+def test_start_requires_csrf(web_client: TestClient, fake_sagemaker: FakeSageMaker) -> None:
+    _create_user(web_client)
+    web_client.post("/ui/login", data={"username": "satria", "password": "SecretPass123"})
+    web_client.get("/engine")
+    response = web_client.post("/ui/engine/start", data={"csrf_token": "invalid"})
+    assert response.status_code == 403
+    response = web_client.post("/ui/engine/start", data={"csrf_token": "tidak-valid-😃"})
+    assert response.status_code == 403
+    assert fake_sagemaker.start_calls == 0
+
+
+def test_aws_access_denied_is_shown_without_enabling_start(
+    web_client: TestClient, fake_sagemaker: FakeSageMaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_user(web_client)
+    web_client.post("/ui/login", data={"username": "satria", "password": "SecretPass123"})
+
+    def denied(**_kwargs):
+        raise ClientError({"Error": {"Code": "AccessDeniedException", "Message": "private"}}, "Describe")
+
+    monkeypatch.setattr(fake_sagemaker, "describe_notebook_instance", denied)
+    response = web_client.get("/engine")
+    assert "Akses SageMaker ditolak" in response.text
+    assert "private" not in response.text
+    assert 'name="csrf_token"' not in response.text
+    assert fake_sagemaker.start_calls == 0
+
+
+def test_start_timeout_is_not_reported_as_success(
+    web_client: TestClient, fake_sagemaker: FakeSageMaker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _create_user(web_client)
+    web_client.post("/ui/login", data={"username": "satria", "password": "SecretPass123"})
+    response = web_client.get("/engine")
+    token = re.search(r'name="csrf_token" value="([^"]+)"', response.text)
+    assert token is not None
+
+    def timed_out(**_kwargs):
+        raise ReadTimeoutError(endpoint_url="https://example.invalid", error="timeout")
+
+    monkeypatch.setattr(fake_sagemaker, "start_notebook_instance", timed_out)
+    response = web_client.post("/ui/engine/start", data={"csrf_token": token.group(1)})
+    assert "Hasil permintaan start tidak diketahui" in response.text
+    assert "Permintaan start diterima" not in response.text
 
 
 def test_static_assets_served(web_client: TestClient) -> None:
