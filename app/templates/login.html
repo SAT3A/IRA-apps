@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in · IRA{% endblock %}
+
+{% block body %}
+<main class="login">
+  <section class="login-photo">
+    <div class="brand brand-dark">
+      <div class="brand-mark">
+        <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+          <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+          <path d="M7 12h10"></path>
+        </svg>
+      </div>
+      <div>
+        <strong>IRA</strong>
+        <small>Image Recognition for retail</small>
+      </div>
+    </div>
+
+    <div class="login-photo-copy">
+      <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+        <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+        <path d="M7 12h10"></path>
+      </svg>
+      <h1>Image Recognition Ajinomoto<br>IRA</h1>
+      <p>Sign in to manage the SageMaker inference engine and monitor operational readiness.</p>
+    </div>
+
+    <span class="login-photo-label">Sample shelf image</span>
+  </section>
+
+  <section class="login-main">
+    <div class="login-form">
+      <span class="demo-label"><i></i> IRA Portal</span>
+      <h2>Sign in</h2>
+      <p>Enter your account username and password to continue.</p>
+
+      <div id="login-feedback" aria-live="polite">
+        {% if error %}{% include "partials/login_error.html" %}{% endif %}
+      </div>
+
+      <form
+        method="post"
+        action="/ui/login"
+        hx-post="/ui/login"
+        hx-target="#login-feedback"
+        hx-swap="innerHTML"
+        hx-indicator="#login-spinner"
+        hx-disabled-elt="find button[type='submit']"
+      >
+        <label>
+          Username
+          <input
+            name="username"
+            type="text"
+            autocomplete="username"
+            placeholder="Enter your username"
+            value="{{ username or '' }}"
+            required
+          >
+        </label>
+
+        <label>
+          Password
+          <span class="password-field">
+            <input
+              id="password-input"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter your password"
+              required
+            >
+            <button
+              type="button"
+              id="toggle-password-btn"
+              class="password-toggle"
+              aria-label="Show password"
+              aria-pressed="false"
+            >
+              <svg id="eye-open-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <svg id="eye-closed-icon" hidden xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"></path>
+                <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"></path>
+                <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"></path>
+                <path d="m2 2 20 20"></path>
+              </svg>
+            </button>
+          </span>
+        </label>
+
+        <button class="btn primary" type="submit">
+          <span>Sign in</span>
+          <span id="login-spinner" class="btn-spinner htmx-indicator" aria-hidden="true"></span>
+        </button>
+      </form>
+    </div>
+
+    <footer>IRA &nbsp; / &nbsp; Ajinomoto Image Recognition</footer>
+  </section>
+</main>
+
+<script>
+  (function () {
+    const toggleBtn = document.getElementById("toggle-password-btn");
+    const passwordInput = document.getElementById("password-input");
+    const openIcon = document.getElementById("eye-open-icon");
+    const closedIcon = document.getElementById("eye-closed-icon");
+    if (!toggleBtn || !passwordInput) return;
+
+    toggleBtn.addEventListener("click", function () {
+      const showing = passwordInput.type === "text";
+      passwordInput.type = showing ? "password" : "text";
+      toggleBtn.setAttribute("aria-pressed", String(!showing));
+      toggleBtn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+      if (openIcon && closedIcon) {
+        openIcon.hidden = !showing;
+        closedIcon.hidden = showing;
+      }
+    });
+  })();
+</script>
+{% endblock %}

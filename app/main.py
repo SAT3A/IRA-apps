@@ -1,11 +1,16 @@
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, HTTPException, Request, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
+from starlette.middleware.sessions import SessionMiddleware
 
+from app.config import get_session_https_only, get_session_secret
 from app.database import get_db
-from app.models import LoginTest
+from app.models import User
 from app.schemas import (
     AutoRegisterRequest,
     AutoRegisterResponse,
@@ -16,12 +21,25 @@ from app.schemas import (
     UserInfo,
 )
 from app.security import generate_password, hash_password, verify_password
+from app.web import router as web_router
 
 app = FastAPI(
     title="Login Test API",
     description="Backend service untuk login & registrasi (manual & auto-generated password)",
     version="1.0.0",
 )
+
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=get_session_secret(),
+    same_site="lax",
+    https_only=get_session_https_only(),
+    max_age=86400,
+)
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
+app.include_router(web_router)
 
 
 @app.exception_handler(OperationalError)
@@ -38,16 +56,16 @@ def handle_database_operational_error(_request: Request, _exc: OperationalError)
     )
 
 
-def _create_user(db: Session, username: str, raw_password: str) -> LoginTest:
-    """Create and persist a new LoginTest user with a hashed password."""
-    existing = db.scalar(select(LoginTest).where(LoginTest.username == username))
+def _create_user(db: Session, username: str, raw_password: str) -> User:
+    """Create and persist a new User with a hashed password."""
+    existing = db.scalar(select(User).where(User.username == username))
     if existing is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Username already exists",
         )
 
-    new_user = LoginTest(
+    new_user = User(
         username=username,
         password=hash_password(raw_password),
     )
@@ -65,12 +83,6 @@ def _create_user(db: Session, username: str, raw_password: str) -> LoginTest:
     return new_user
 
 
-@app.get("/", include_in_schema=False)
-def root_redirect() -> RedirectResponse:
-    """Redirect root URL directly to Swagger UI."""
-    return RedirectResponse(url="/docs")
-
-
 @app.post(
     "/login",
     response_model=LoginResponse,
@@ -79,7 +91,7 @@ def root_redirect() -> RedirectResponse:
 )
 def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse:
     """Authenticate an existing user by verifying the bcrypt password hash."""
-    user = db.scalar(select(LoginTest).where(LoginTest.username == payload.username))
+    user = db.scalar(select(User).where(User.username == payload.username))
     if user is None or not verify_password(payload.password, user.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

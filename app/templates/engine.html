@@ -1,0 +1,238 @@
+{% extends "base.html" %}
+
+{% block title %}SageMaker Engine · IRA{% endblock %}
+
+{% block body %}
+<div class="shell">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <button id="nav-scrim" type="button" class="nav-scrim" aria-label="Close navigation"></button>
+
+  <aside id="app-sidebar" class="sidebar" aria-label="Main navigation">
+    <div class="brand-link">
+      <div class="brand brand-dark">
+        <div class="brand-mark">
+          <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"></path>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"></path>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"></path>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"></path>
+            <path d="M7 12h10"></path>
+          </svg>
+        </div>
+        <div>
+          <strong>IRA</strong>
+          <small>Image Recognition for retail</small>
+        </div>
+      </div>
+    </div>
+
+    <nav>
+      <div class="nav-group">
+        <div class="nav-label">Engine Operations</div>
+        <a aria-current="page" class="active" href="/engine">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2v10"></path>
+            <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
+          </svg>
+          <span>SageMaker Engine</span>
+        </a>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">Developer</div>
+        <a href="/docs" target="_blank" rel="noopener noreferrer">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <path d="M14 2v6h6"></path>
+            <path d="M16 13H8"></path>
+            <path d="M16 17H8"></path>
+          </svg>
+          <span>API Docs</span>
+        </a>
+      </div>
+    </nav>
+
+    <button
+      type="button"
+      class="sidebar-footer"
+      hx-post="/ui/logout"
+    >
+      <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+        <polyline points="16 17 21 12 16 7"></polyline>
+        <line x1="21" x2="9" y1="12" y2="12"></line>
+      </svg>
+      <span>Sign out</span>
+    </button>
+  </aside>
+
+  <div class="workspace">
+    <header class="topbar">
+      <div class="breadcrumb">
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="icon-btn mobile-menu"
+          aria-label="Open navigation"
+          aria-controls="app-sidebar"
+          aria-expanded="false"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 5h16"></path>
+            <path d="M4 12h16"></path>
+            <path d="M4 19h16"></path>
+          </svg>
+        </button>
+        <a href="/engine">Workspace</a>
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6"></path>
+        </svg>
+        <span>SageMaker Engine</span>
+      </div>
+
+      <div class="header-actions">
+        <span class="demo-label"><i></i> Mock mode</span>
+        <div class="profile">
+          <span class="avatar">{{ initials }}</span>
+          <span class="profile-name">
+            <strong>{{ user.username }}</strong>
+            <small>Signed in</small>
+          </span>
+        </div>
+        <button
+          type="button"
+          class="btn compact"
+          hx-post="/ui/logout"
+        >
+          Sign out
+        </button>
+      </div>
+    </header>
+
+    <main id="main" class="main">
+      <div class="page-head">
+        <div>
+          <h1>SageMaker Engine</h1>
+          <p>Manage the SageMaker inference endpoint power state for IRA.</p>
+        </div>
+      </div>
+
+      <section id="engine-control-region">
+        {% include "partials/engine_control.html" %}
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- Animated Loading Popup Modal -->
+<div
+  id="engine-loading-modal"
+  class="engine-modal-backdrop"
+  data-action="on"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="engine-modal-title"
+  aria-describedby="engine-modal-desc"
+  aria-hidden="true"
+>
+  <div class="engine-modal-card">
+    <div class="engine-orbit" aria-hidden="true">
+      <div class="engine-orbit-ring"></div>
+      <div class="engine-orbit-core">
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2v10"></path>
+          <path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>
+        </svg>
+      </div>
+    </div>
+
+    <h2 id="engine-modal-title">Turning On Engine...</h2>
+    <p id="engine-modal-desc">Initializing SageMaker inference endpoint. Please wait a moment.</p>
+
+    <div class="engine-progress-track" aria-hidden="true">
+      <div class="engine-progress-bar"></div>
+    </div>
+
+    <span class="engine-modal-endpoint">{{ engine.endpoint_name }}</span>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const sidebar = document.getElementById("app-sidebar");
+    const menuBtn = document.getElementById("mobile-menu-btn");
+    const scrim = document.getElementById("nav-scrim");
+
+    function setSidebar(open) {
+      if (!sidebar || !scrim || !menuBtn) return;
+      sidebar.classList.toggle("is-open", open);
+      scrim.classList.toggle("is-open", open);
+      menuBtn.setAttribute("aria-expanded", String(open));
+    }
+
+    if (menuBtn) {
+      menuBtn.addEventListener("click", function () {
+        setSidebar(!sidebar.classList.contains("is-open"));
+      });
+    }
+    if (scrim) {
+      scrim.addEventListener("click", function () {
+        setSidebar(false);
+      });
+    }
+
+    const modal = document.getElementById("engine-loading-modal");
+    const modalTitle = document.getElementById("engine-modal-title");
+    const modalDesc = document.getElementById("engine-modal-desc");
+
+    function showEngineModal(targetState) {
+      if (!modal || !modalTitle || !modalDesc) return;
+      const turningOn = targetState === "on";
+      modal.dataset.action = turningOn ? "on" : "off";
+      modalTitle.textContent = turningOn ? "Turning On Engine..." : "Turning Off Engine...";
+      modalDesc.textContent = turningOn
+        ? "Starting SageMaker inference endpoint and warming up model runtime."
+        : "Draining active requests and shutting down SageMaker inference endpoint.";
+      modal.classList.add("is-visible");
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    function hideEngineModal() {
+      if (!modal) return;
+      modal.classList.remove("is-visible");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    document.body.addEventListener("htmx:beforeRequest", function (event) {
+      const elt = event.detail && event.detail.elt;
+      if (elt && elt.hasAttribute("data-engine-toggle")) {
+        showEngineModal(elt.getAttribute("data-target-state") || "on");
+      }
+    });
+
+    document.body.addEventListener("htmx:afterRequest", function (event) {
+      const elt = event.detail && event.detail.elt;
+      if (elt && elt.hasAttribute("data-engine-toggle")) {
+        hideEngineModal();
+      }
+    });
+
+    document.body.addEventListener("htmx:responseError", function () {
+      hideEngineModal();
+    });
+
+    document.body.addEventListener("htmx:afterSwap", function () {
+      const toast = document.querySelector("[data-auto-toast]");
+      if (toast) {
+        setTimeout(function () {
+          toast.style.transition = "opacity .3s ease";
+          toast.style.opacity = "0";
+          setTimeout(function () {
+            toast.remove();
+          }, 320);
+        }, 3500);
+      }
+    });
+  })();
+</script>
+{% endblock %}

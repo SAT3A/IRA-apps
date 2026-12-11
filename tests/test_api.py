@@ -3,13 +3,13 @@ from collections.abc import Generator
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db
 from app.main import app
-from app.models import LoginTest
+from app.models import User
 from app.security import verify_password
 from migrate import run_migration
 
@@ -62,7 +62,7 @@ def test_register_manual_hashes_password(
     assert "password" not in data
 
     with db_session_factory() as db:
-        user = db.scalar(select(LoginTest).where(LoginTest.username == "satria"))
+        user = db.scalar(select(User).where(User.username == "satria"))
         assert user is not None
         assert user.password != raw_password
         assert verify_password(raw_password, user.password) is True
@@ -96,7 +96,7 @@ def test_register_auto_password(
     assert any(c in "!@#$%&*_-" for c in generated_password)
 
     with db_session_factory() as db:
-        user = db.scalar(select(LoginTest).where(LoginTest.username == "auto_user"))
+        user = db.scalar(select(User).where(User.username == "auto_user"))
         assert user is not None
         assert user.password != generated_password
         assert verify_password(generated_password, user.password) is True
@@ -157,14 +157,15 @@ def test_login_invalid_credentials(client: TestClient) -> None:
     assert unknown_user.json()["detail"] == "Invalid username or password"
 
 
-def test_root_redirects_to_docs(client: TestClient) -> None:
+def test_root_redirects_to_login(client: TestClient) -> None:
     res = client.get("/", follow_redirects=False)
-    assert res.status_code == 307
-    assert res.headers["location"] == "/docs"
+    assert res.status_code == 303
+    assert res.headers["location"] == "/login"
 
     followed = client.get("/", follow_redirects=True)
     assert followed.status_code == 200
-    assert followed.url.path == "/docs"
+    assert followed.url.path == "/login"
+    assert "Sign in" in followed.text
 
 
 def test_swagger_docs_available(client: TestClient) -> None:
@@ -180,10 +181,11 @@ def test_swagger_docs_available(client: TestClient) -> None:
     assert "/register/auto-password" in paths
 
 
-def test_run_migration_creates_login_test_table() -> None:
+def test_run_migration_creates_user_table() -> None:
     fresh_engine = create_engine("sqlite://", poolclass=StaticPool)
     try:
         cols = run_migration(fresh_engine)
+        assert "user" in inspect(fresh_engine).get_table_names()
         assert cols == ["id", "username", "password"]
 
         # Verify idempotency on second run
@@ -191,3 +193,35 @@ def test_run_migration_creates_login_test_table() -> None:
         assert cols_second == ["id", "username", "password"]
     finally:
         fresh_engine.dispose()
+
+
+def test_run_migration_renames_legacy_login_test_table() -> None:
+    legacy_engine = create_engine("sqlite://", poolclass=StaticPool)
+    try:
+        with legacy_engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE TABLE login_test ("
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "username VARCHAR(255) NOT NULL UNIQUE, "
+                    "password VARCHAR(255) NOT NULL)"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO login_test (username, password) "
+                    "VALUES ('legacy_user', 'hashed_pw')"
+                )
+            )
+
+        cols = run_migration(legacy_engine)
+        tables = inspect(legacy_engine).get_table_names()
+        assert "user" in tables
+        assert "login_test" not in tables
+        assert cols == ["id", "username", "password"]
+
+        with legacy_engine.connect() as conn:
+            row = conn.execute(text('SELECT username, password FROM "user"')).one()
+            assert row == ("legacy_user", "hashed_pw")
+    finally:
+        legacy_engine.dispose()

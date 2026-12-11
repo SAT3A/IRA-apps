@@ -1,6 +1,6 @@
 # Login Test Backend (FastAPI + PostgreSQL)
 
-Backend service berbasis **FastAPI** untuk login dan registrasi yang terhubung ke database **PostgreSQL** di AWS EC2 dengan tabel `login_test` (`id`, `username`, `password`). Semua password disimpan dalam bentuk hash **bcrypt** (cost 12).
+Backend service berbasis **FastAPI** untuk login dan registrasi yang terhubung ke database **PostgreSQL** di AWS EC2 dengan tabel `user` (`id`, `username`, `password`). Semua password disimpan dalam bentuk hash **bcrypt** (cost 12).
 
 ## Struktur Project
 
@@ -11,7 +11,7 @@ login-test/
 │   ├── __init__.py
 │   ├── config.py           # Loader konfigurasi .env & URL PostgreSQL
 │   ├── database.py         # Engine SQLAlchemy, SessionLocal, get_db
-│   ├── models.py           # Model ORM tabel login_test (id, username, password)
+│   ├── models.py           # Model ORM tabel user (id, username, password)
 │   ├── schemas.py          # Skema request & response Pydantic
 │   ├── security.py         # Hashing bcrypt & auto-generate password
 │   └── main.py             # Aplikasi FastAPI & 3 endpoint utama
@@ -65,23 +65,25 @@ Setelah server berjalan, cukup buka `http://127.0.0.1:8000` di browser dan akan 
 Endpoint yang tersedia:
 1. `POST /login`
    - Body: `{"username": "...", "password": "..."}`
-   - Verifikasi password hash di tabel `login_test`, mengembalikan status login berhasil beserta `id` dan `username`.
+   - Verifikasi password hash di tabel `user`, mengembalikan status login berhasil beserta `id` dan `username`.
 2. `POST /register`
    - Body: `{"username": "...", "password": "..."}`
-   - Meng-hash password dengan `bcrypt` sebelum disimpan ke tabel `login_test`.
+   - Meng-hash password dengan `bcrypt` sebelum disimpan ke tabel `user`.
 3. `POST /register/auto-password`
    - Body: `{"username": "..."}`
    - Meng-generate password acak 12 karakter secara otomatis, menyimpan versi hash ke database, dan mengembalikan `username` beserta `generated_password` di response.
 
 ## Migrasi Tabel ke Database Baru
 
-Jika database PostgreSQL baru belum memiliki tabel `login_test`, jalankan script migrasi berikut setelah mengisi [.env](.env):
+Jika database PostgreSQL baru belum memiliki tabel `user` (atau masih memakai tabel lama `login_test`), jalankan script migrasi berikut setelah mengisi [.env](.env):
 
 ```powershell
 .venv\Scripts\python.exe migrate.py
 ```
 
-Script ini idempotent (aman dijalankan berulang kali) dan akan membuat tabel `login_test` (`id`, `username`, `password`) jika belum ada.
+Script ini idempotent (aman dijalankan berulang kali): jika tabel `login_test` ada, akan otomatis di-rename menjadi `user`; jika belum ada, akan membuat tabel `user` (`id`, `username`, `password`).
+
+> **Catatan PostgreSQL:** `user` merupakan reserved keyword di PostgreSQL. Jika menjalankan query SQL manual (misalnya di `psql` atau DBeaver), gunakan tanda kutip ganda: `SELECT * FROM "user";`.
 
 ## Menjalankan Test
 
